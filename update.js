@@ -4,7 +4,7 @@ var rUday = Uday.replace(/\d\d(\d\d)-(\d\d)-(\d\d)/, '$2/$3<br>$1');
 async function updateData() {
   if (!Uday) return;
 
-  var url = 'https://allorigins.win' + encodeURIComponent('https://pilio.idv.tw');
+  var url = 'https://allorigins.win' + encodeURIComponent('https://www.pilio.idv.tw/lto539/list.asp');
   var html = await (await fetch(url)).text();
 
   var [, y, mon, d] = html.match(/Tday\s*=\s*new\s+Date\("(\d{4})\/(\d{1,2})\/(\d{1,2})/);
