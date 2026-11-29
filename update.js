@@ -3,13 +3,12 @@ var rUday = Uday.replace(/\d\d(\d\d)-(\d\d)-(\d\d)/, '$2/$3<br>$1');
 
 async function updateData() {
   if (!Uday) {
-    document.body.innerText = '不用更新，Uday 是空的';
+    document.body.innerText = '不用更新';
     return;
   }
 
   try {
-    document.body.innerText = '正在抓資料中...';
-    var url = 'https://allorigins.win' + encodeURIComponent('https://pilio.idv.tw');
+    var url = 'https://allorigins.win' + encodeURIComponent('https://www.pilio.idv.tw/lto539/list.asp');
     var html = await (await fetch(url)).text();
 
     var [, y, mon, d] = html.match(/Tday\s*=\s*new\s+Date\("(\d{4})\/(\d{1,2})\/(\d{1,2})/);
