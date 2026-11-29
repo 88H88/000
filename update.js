@@ -1,11 +1,10 @@
-alert('程式有啟動！Uday = ' + Uday);
-var Uday = ddd[0][0] !== Nday ? Nday : '';
+var Uday = ddd.at(0).at(0) !== Nday ? Nday : '';
 var rUday = Uday.replace(/\d\d(\d\d)-(\d\d)-(\d\d)/, '$2/$3<br>$1');
 
 async function updateData() {
   if (!Uday) return;
 
-  var url = 'https://allorigins.win' + encodeURIComponent('https://www.pilio.idv.tw/lto539/list.asp');
+  var url = 'https://allorigins.win' + encodeURIComponent('https://pilio.idv.tw');
   var html = await (await fetch(url)).text();
 
   var [, y, mon, d] = html.match(/Tday\s*=\s*new\s+Date\("(\d{4})\/(\d{1,2})\/(\d{1,2})/);
