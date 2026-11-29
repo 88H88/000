@@ -1,5 +1,5 @@
 alert('程式有啟動！Uday = ' + Uday);
-var Uday = ddd.at(0).at(0) !== Nday ? Nday : '';
+var Uday = ddd[0][0] !== Nday ? Nday : '';
 var rUday = Uday.replace(/\d\d(\d\d)-(\d\d)-(\d\d)/, '$2/$3<br>$1');
 
 async function updateData() {
