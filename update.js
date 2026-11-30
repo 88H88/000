@@ -3,6 +3,13 @@ const path = require("path");
 
 const DDD_PATH = path.join(__dirname, "ddd.js");
 
+const SYNC_TARGETS = [
+  { owner: "88lll88", repo: "000", filePath: "ddd.js" },
+  { owner: "88lll88", repo: "888", filePath: "ddd.js" },
+  { owner: "88ll88", repo: "888", filePath: "ddd.js" },
+  { owner: "88l88", repo: "888", filePath: "ddd.js" },
+];
+
 function getTaiwanDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Taipei",
@@ -35,20 +42,74 @@ function loadDddState() {
   return { currentNday, currentDdd };
 }
 
-function saveDddState(nextNday, nextDdd) {
+function buildDddContent(nextNday, nextDdd) {
   const rows = nextDdd.map((row) => JSON.stringify(row)).join(",\n");
-  const content =
+  return (
     `var Nday = '${nextNday}';\n` +
     `var ddd = [\n${rows}\n];\n\n` +
     `if (typeof module !== 'undefined' && module.exports) {\n` +
     `  module.exports = { getNday: () => Nday, setNday: (v) => { Nday = v; }, ddd };\n` +
-    `}\n`;
+    `}\n`
+  );
+}
+
+function saveDddState(nextNday, nextDdd) {
+  const content = buildDddContent(nextNday, nextDdd);
   fs.writeFileSync(DDD_PATH, content, "utf8");
+  return content;
 }
 
 async function fetchHtml(url) {
   const res = await fetch(url);
   return await res.text();
+}
+
+async function syncRemoteDdd(target, content, message) {
+  const token = process.env.GH_SYNC_TOKEN || process.env.GITHUB_TOKEN;
+  if (!token) {
+    throw new Error("缺少 GH_SYNC_TOKEN 或 GITHUB_TOKEN 環境變數");
+  }
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github+json",
+    "Content-Type": "application/json",
+    "User-Agent": "539-ddd-sync-script",
+  };
+
+  const apiUrl = `https://api.github.com/repos/${target.owner}/${target.repo}/contents/${target.filePath}`;
+  const getRes = await fetch(apiUrl, { headers });
+  if (!getRes.ok) {
+    const errText = await getRes.text();
+    throw new Error(`讀取 ${target.owner}/${target.repo}/${target.filePath} 失敗 (${getRes.status}): ${errText}`);
+  }
+  const fileInfo = await getRes.json();
+
+  const putBody = {
+    message,
+    content: Buffer.from(content, "utf8").toString("base64"),
+    sha: fileInfo.sha,
+  };
+
+  const putRes = await fetch(apiUrl, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify(putBody),
+  });
+
+  if (!putRes.ok) {
+    const errText = await putRes.text();
+    throw new Error(`更新 ${target.owner}/${target.repo}/${target.filePath} 失敗 (${putRes.status}): ${errText}`);
+  }
+
+  console.log(`已同步：${target.owner}/${target.repo}/${target.filePath}`);
+}
+
+async function syncAllTargets(content, actionLabel) {
+  const msg = `chore: ${actionLabel} (${getTaiwanDate()} ${getTaiwanTime()})`;
+  for (const target of SYNC_TARGETS) {
+    await syncRemoteDdd(target, content, msg);
+  }
 }
 
 async function updateFirst(Uday, rUday, ddd) {
@@ -100,17 +161,22 @@ async function main() {
     const Uday = ND;
     const rUday = Uday.replace(/\d\d(\d\d)-(\d\d)-(\d\d)/, "$2/$3<br>$1");
     const { nextNday, UdayNums } = await updateFirst(Uday, rUday, currentDdd);
-    saveDddState(nextNday, currentDdd);
-    console.log("已寫入順球：", UdayNums);
+    const content = saveDddState(nextNday, currentDdd);
+    await syncAllTargets(content, "update first balls");
+    console.log("已寫入並同步順球：", UdayNums);
     return;
   }
 
   if (needLast) {
     const Uday = ND;
     const UdayNums = await updateLast(Uday, currentDdd);
-    saveDddState(currentNday, currentDdd);
-    console.log("已替換落球：", UdayNums);
+    const content = saveDddState(currentNday, currentDdd);
+    await syncAllTargets(content, "update last balls");
+    console.log("已替換並同步落球：", UdayNums);
   }
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
