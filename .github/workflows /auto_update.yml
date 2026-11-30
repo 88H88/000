@@ -29,9 +29,11 @@ jobs:
       - name: Run update.js
         env:
           TZ: Asia/Taipei
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
         run: node update.js
 
-      - name: Commit and push ddd.js if changed
+      - name: Commit and push local ddd.js if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
