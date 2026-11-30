@@ -108,7 +108,11 @@ async function syncRemoteDdd(target, content, message) {
 async function syncAllTargets(content, actionLabel) {
   const msg = `chore: ${actionLabel} (${getTaiwanDate()} ${getTaiwanTime()})`;
   for (const target of SYNC_TARGETS) {
-    await syncRemoteDdd(target, content, msg);
+    try {
+      await syncRemoteDdd(target, content, msg);
+    } catch (err) {
+      console.error(err.message);
+    }
   }
 }
 
