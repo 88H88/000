@@ -4,8 +4,8 @@ const path = require("path");
 const DDD_PATH = path.join(__dirname, "ddd.js");
 
 const SYNC_TARGETS = [
-  { owner: "88lll88", repo: "000", filePath: "ddd.js" },
-  { owner: "88lll88", repo: "888", filePath: "ddd.js" },
+  { owner: "8lll8", repo: "000", filePath: "ddd.js" },
+  { owner: "8lll8", repo: "888", filePath: "ddd.js" },
   { owner: "88ll88", repo: "888", filePath: "ddd.js" },
   { owner: "88l88", repo: "888", filePath: "ddd.js" },
 ];
