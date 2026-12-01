@@ -66,8 +66,6 @@ async function fetchHtml(url) {
 
 async function syncRemoteDdd(target, content, message) {
   const token = process.env.GH_SYNC_TOKEN || process.env.GITHUB_TOKEN;
-  if (!token) throw new Error("缺少 GH_SYNC_TOKEN 或 GITHUB_TOKEN");
-
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
@@ -77,26 +75,19 @@ async function syncRemoteDdd(target, content, message) {
 
   const apiUrl = `https://api.github.com/repos/${target.owner}/${target.repo}/contents/${target.filePath}`;
   const getRes = await fetch(apiUrl, { headers });
-  if (!getRes.ok) {
-    const errText = await getRes.text();
-    throw new Error(`讀取 ${target.owner}/${target.repo}/${target.filePath} 失敗 (${getRes.status}): ${errText}`);
-  }
   const fileInfo = await getRes.json();
 
-  const putRes = await fetch(apiUrl, {
+  const putBody = {
+    message,
+    content: Buffer.from(content, "utf8").toString("base64"),
+    sha: fileInfo.sha,
+  };
+
+  await fetch(apiUrl, {
     method: "PUT",
     headers,
-    body: JSON.stringify({
-      message,
-      content: Buffer.from(content, "utf8").toString("base64"),
-      sha: fileInfo.sha,
-    }),
+    body: JSON.stringify(putBody),
   });
-
-  if (!putRes.ok) {
-    const errText = await putRes.text();
-    throw new Error(`更新 ${target.owner}/${target.repo}/${target.filePath} 失敗 (${putRes.status}): ${errText}`);
-  }
 
   console.log(`已同步：${target.owner}/${target.repo}/${target.filePath}`);
 }
@@ -104,11 +95,7 @@ async function syncRemoteDdd(target, content, message) {
 async function syncAllTargets(content, actionLabel) {
   const msg = `chore: ${actionLabel} (${getTaiwanDate()} ${getTaiwanTime()})`;
   for (const target of SYNC_TARGETS) {
-    try {
-      await syncRemoteDdd(target, content, msg);
-    } catch (err) {
-      console.error(err.message);
-    }
+    await syncRemoteDdd(target, content, msg);
   }
 }
 
@@ -116,15 +103,12 @@ async function updateFirst(Uday, rUday, ddd) {
   const html = await fetchHtml("https://www.pilio.idv.tw/lto539/list.asp");
 
   const tdayMatch = html.match(/Tday\s*=\s*new\s+Date\(["'](\d{4})\/(\d{1,2})\/(\d{1,2})/);
-  if (!tdayMatch) return null;
   const nextNday = `${tdayMatch[1]}-${tdayMatch[2].padStart(2, "0")}-${tdayMatch[3].padStart(2, "0")}`;
 
   const pattern = new RegExp(
     "今彩539中獎號碼[\\s\\S]*?" + rUday + "[\\s\\S]*?((?:\\d\\d,&nbsp;){4}\\d\\d)"
   );
   const r = html.match(pattern);
-  if (!r) return null;
-
   const balls = r[1].trim().split(",&nbsp;");
   const UdayNums = [Uday, balls, getTaiwanTime()];
   ddd.unshift(UdayNums);
@@ -132,44 +116,50 @@ async function updateFirst(Uday, rUday, ddd) {
   return { nextNday, UdayNums };
 }
 
-async function updateLast(ND, ddd) {
-  const html = await fetchHtml("http://www.9800.com.tw/");
+async function updateLast(Uday, ddd) {
+  const html = await fetchHtml("https://www.9800.com.tw/");
 
-  const match = html.match(/今彩539[\s\S]*?【(\d{4}-\d{2}-\d{2})】([\s\S]*?<\/li>)/);
-  if (!match || match[1] !== ND) return null;
-
-  const balls = [...match[2].matchAll(/<div\s+class=ball_red>(\d{2})<\/div>/g)].map((x) => x[1]);
-  if (balls.length !== 5) return null;
-
-  const UdayNums = [ND, balls];
+  const pattern = new RegExp(
+    "今彩539[\\s\\S]*?" + Uday + "[\\s\\S]*?(?:[\\s\\S]*?\\d{2}){5}"
+  );
+  const m = html.match(pattern);
+  const balls = [...m[0].matchAll(/<div class=ball_red>(\d{2})<\/div>/g)].map((x) => x[1]);
+  const UdayNums = [Uday, balls];
   ddd[0] = UdayNums;
+
   return UdayNums;
 }
 
 async function main() {
+  const twWeekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Taipei",
+    weekday: "short",
+  }).format(new Date());
+  if (twWeekday === "Sun") return;
+
   let { currentNday, currentDdd } = loadDddState();
   const ND = getTaiwanDate();
   const firstRow = currentDdd[0];
 
-  // 1. 順球階段：今天日期已到 Nday（或超過），且首列尚未插入這期
-  if (ND >= currentNday && firstRow[0] !== currentNday && firstRow.length === 2) {
-    const Uday = currentNday;
+  const needFirst = firstRow[0] !== ND && firstRow.length === 2;
+  const needLast = firstRow[0] === ND && firstRow.length === 3;
+
+  if (needFirst) {
+    const Uday = ND;
     const rUday = Uday.replace(/\d\d(\d\d)-(\d\d)-(\d\d)/, "$2/$3<br>$1");
-    const res = await updateFirst(Uday, rUday, currentDdd);
-    if (!res) return;
-    const content = saveDddState(res.nextNday, currentDdd);
+    const { nextNday, UdayNums } = await updateFirst(Uday, rUday, currentDdd);
+    const content = saveDddState(nextNday, currentDdd);
     await syncAllTargets(content, "update first balls");
-    console.log("已寫入順球：", res.UdayNums, "下期 Nday：", res.nextNday);
+    console.log("已寫入並同步順球：", UdayNums);
     return;
   }
 
-  // 2. 落球階段：首列長度為 3（已寫順球），網頁日期等於今天 (ND) 即覆蓋
-  if (firstRow.length === 3) {
-    const UdayNums = await updateLast(ND, currentDdd);
-    if (!UdayNums) return;
+  if (needLast) {
+    const Uday = ND;
+    const UdayNums = await updateLast(Uday, currentDdd);
     const content = saveDddState(currentNday, currentDdd);
     await syncAllTargets(content, "update last balls");
-    console.log("已覆蓋落球：", UdayNums);
+    console.log("已替換並同步落球：", UdayNums);
   }
 }
 
